@@ -1,30 +1,66 @@
-// node scripts/fps.mjs <baseUrl> -> frame rate of the hero and interior pages, one at a time on the real GPU
+// node scripts/fps.mjs <url> [desktop2x|desktop1x|phone ...]
+// Frame rate while really scrolling (wheel on desktop, page scroll on phones): slow down, slow up, fast down, fast up. Also checks that the story never jumps.
 import { chromium } from "playwright";
-const base = process.argv[2] ?? "http://localhost:3112";
-const sizes = { "desktop 1x": { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, "desktop 2x": { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, "phone-size": { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true } };
-for (const run of [1, 2]) {
-  const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
-  for (const scene of ["key", "interior"])
-    for (const [size, opt] of Object.entries(sizes)) {
-      const p = await b.newPage(opt);
-      await p.goto(`${base}/stills/${scene}`);
-      await p.waitForFunction(() => window.__stillReady, null, { timeout: 40000 });
-      await p.waitForTimeout(1500);
-      const r = await p.evaluate(
-        () =>
-          new Promise((done) => {
-            const t = [], c = document.querySelector("canvas"), gl = c.getContext("webgl2"), i = gl.getExtension("WEBGL_debug_renderer_info");
-            const f = (now) => {
-              t.push(now);
-              if (now - t[0] < 5000) return requestAnimationFrame(f);
-              const d = t.slice(1).map((x, k) => x - t[k]).sort((a, b) => a - b);
-              done({ fps: +((1000 * d.length) / (now - t[0])).toFixed(1), p95ms: +d[(d.length * 0.95) | 0].toFixed(1), canvas: `${c.width}x${c.height}`, gpu: gl.getParameter(i.UNMASKED_RENDERER_WEBGL) });
-            };
-            requestAnimationFrame(f);
-          }),
-      );
-      console.log(run, scene, size, JSON.stringify(r));
-      await p.close();
+const [url = "http://localhost:3112", ...only] = process.argv.slice(2);
+const sizes = {
+  desktop2x: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
+  desktop1x: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+};
+const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
+for (const name of only.length ? only : Object.keys(sizes)) {
+  const p = await b.newPage(sizes[name]);
+  p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log(name, m.type(), m.text().slice(0, 200)));
+  p.on("pageerror", (e) => console.log(name, "pageerror", e.message));
+  p.on("crash", () => console.log(name, "PAGE CRASHED"));
+  await p.goto(url);
+  await p.waitForFunction(() => window.__siteReady, null, { timeout: 40000 });
+  await p.waitForTimeout(1800);
+  await p.evaluate(() => {
+    window.__t = [];
+    const c = document.querySelector("[data-live] canvas");
+    const f = (n) => {
+      window.__t.push([n, scrollY, c.width]);
+      requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  });
+  const max = await p.evaluate(() => document.querySelector("#story").offsetHeight - innerHeight);
+  const report = async (label) => {
+    const t = await p.evaluate(() => window.__t.splice(0));
+    const d = t.slice(1).map((x, i) => x[0] - t[i][0]).sort((x, y) => x - y), n = d.length;
+    const slow = t.slice(1).map((x, i) => [x[0] - t[i][0], Math.round((100 * x[1]) / max)]).filter((x) => x[0] > 34).slice(0, 6).map((x) => `${x[0].toFixed(0)}ms@${x[1]}%`).join(" ");
+    const low = d.slice(Math.floor(n * 0.95)), sumLow = low.reduce((x, y) => x + y, 0);
+    console.log(`${name.padEnd(10)} ${label.padEnd(10)} avg ${((1000 * n) / (t.at(-1)[0] - t[0][0])).toFixed(1)} fps | slowest 5% ${((1000 * low.length) / sumLow).toFixed(0)} fps | worst frame ${d.at(-1).toFixed(0)} ms | canvas ${t.at(-1)[2]} | at ${Math.round((100 * t.at(-1)[1]) / max)}%${slow && ` | slow: ${slow}`}`);
+  };
+  await p.mouse.move(700, 400).catch(() => {});
+  await p.evaluate(() => void window.__t.splice(0));
+  await p.waitForTimeout(1500);
+  await report("idle hero");
+  for (const [label, dir, ms] of [["slow down", 1, 5000], ["slow up", -1, 5000], ["fast down", 1, 900], ["fast up", -1, 900]]) {
+    if (name === "phone")
+      await p.evaluate(([dir, ms, max]) => new Promise((done) => {
+        const t0 = performance.now(), f = () => {
+          const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k);
+          scrollTo(0, max * (dir > 0 ? e : 1 - e));
+          if (k < 1) requestAnimationFrame(f);
+          else done();
+        };
+        f();
+      }), [dir, ms, max]);
+    else {
+      // wheel notches at a steady pace until the end is reached
+      const dpr = sizes[name].deviceScaleFactor, step = ((max / 0.9) * 40 * dpr) / ms;
+      let y = 0;
+      for (let i = 0; i < 400; i++) {
+        await p.mouse.wheel(0, dir * step);
+        await p.waitForTimeout(32);
+        if (i % 4 === 3 && ((y = await p.evaluate(() => scrollY)), dir > 0 ? y > max - 3 : y < 3)) break;
+      }
     }
-  await b.close();
+    await p.waitForTimeout(700);
+    await report(label);
+  }
+  await p.close();
 }
+await b.close();
