@@ -6,14 +6,14 @@ import * as THREE from "three";
 import ranges from "@/lib/interior.json";
 
 /** Final warmth, matched to the white balance of the photos. */
-const GRADE = new THREE.Color(1.04, 0.9, 0.7);
+const GRADE = new THREE.Color(1.0, 0.965, 0.9);
 
 type Atlas = keyof typeof ranges;
 const ATLASES = Object.keys(ranges) as Atlas[];
-const TILES = { walnut: [1.1, 1.1], cream: [3.2, 3.2], olive: [2.6, 2.6], floor: [0.4, 0.4], plaster: [0.8, 0.8] } as const;
+const TILES = { walnut: [0.8, 1.3], cream: [3.2, 3.2], olive: [2.6, 2.6], floor: [0.4, 0.4], plaster: [0.37, 0.37] } as const;
 type Tile = keyof typeof TILES;
 const SHINE: Record<string, [number, number]> = { walnut: [0.36, 0.5], leg: [0.42, 0.45], floor: [0.5, 0.22], ceramic: [0.22, 0.5], coffee: [0.12, 0.6], black: [0.45, 0.4], sign: [0.55, 0.4] };
-const FLAT: Record<string, string> = { ceiling: "#dac5a8", leg: "#4a3322", black: "#1e1a16", plinth: "#352a20", sign: "#17130f", ceramic: "#e9e0d1", coffee: "#7d4e2c", lamp: "#ffffff" };
+const FLAT: Record<string, string> = { ceiling: "#ddd5c8", leg: "#4a3322", black: "#1e1a16", plinth: "#6a5240", sign: "#17130f", ceramic: "#e9e0d1", coffee: "#6b4630", lamp: "#ffffff" };
 
 /** Lighting is baked; reflections only add sheen, so their diffuse part is removed to avoid lighting twice. */
 const dropEnvDiffuse = (s: { fragmentShader: string }) => {
@@ -23,7 +23,24 @@ const dropEnvDiffuse = (s: { fragmentShader: string }) => {
   );
 };
 
-export function Interior() {
+/** Out-of-focus leaves close to the lens, from the second interior photo. */
+function Plant() {
+  const t = useTexture("/interior/plant.webp"), portrait = useThree((s) => s.size.width / s.size.height < 0.8);
+  const map = useMemo(() => {
+    const m = t.clone();
+    m.colorSpace = THREE.SRGBColorSpace;
+    return m;
+  }, [t]);
+  useEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh position={portrait ? [-0.2, 1.0, 3.9] : [0.93, 0.82, 4.3]} renderOrder={5}>
+      <planeGeometry args={portrait ? [0.62, 0.62] : [1.05, 1.05]} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+export function Interior({ plant = false }: { plant?: boolean }) {
   const gl = useThree((s) => s.gl);
   const { scene } = useGLTF("/interior/interior.glb");
   const lm = useTexture(ATLASES.map((a) => `/interior/lm_${a}.webp`));
@@ -89,5 +106,10 @@ export function Interior() {
     return { root, env, mats: [...mats, ...Object.values(light), ...Object.values(tile)] };
   }, [gl, scene, lm, tiles]);
   useEffect(() => () => [env, ...mats].forEach((d) => d.dispose()), [env, mats]);
-  return <primitive object={root} />;
+  return (
+    <>
+      <primitive object={root} />
+      {plant && <Plant />}
+    </>
+  );
 }

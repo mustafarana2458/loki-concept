@@ -8,6 +8,10 @@ def join(atlas):
     for o in os_:                         # uv0: box projection in metres, grain along the longest side
         me = o.data; uv = me.uv_layers.new(name='UVMap'); off = random.Random(o.name).random()*3
         ext = [max(v.co[i] for v in me.vertices)-min(v.co[i] for v in me.vertices) for i in range(3)]
+        if o.name.startswith('table_top'):
+            for l in me.loops:
+                c = me.vertices[l.vertex_index].co; uv.data[l.index].uv = (c.x+off, c.y+c.z+off*.7)
+            me.uv_layers.new(name='LM'); continue
         for p in me.polygons:
             ax = max(range(3), key=lambda i: abs(p.normal[i])); a, b = [i for i in range(3) if i != ax]
             if ext[b] > ext[a]: a, b = b, a
@@ -24,7 +28,7 @@ def join(atlas):
         for p in me.polygons:
             for l in p.loop_indices:
                 c = me.vertices[me.loops[l].vertex_index].co
-                me.uv_layers['LM'].data[l].uv = ((c.x+W)/(2*W), c.z/H if atlas == 'wall' else (c.y+D)/D)
+                me.uv_layers['LM'].data[l].uv = (min(1, max(0, (c.x+W)/(2*W))), min(1, c.z/H) if atlas == 'wall' else (c.y+D)/D)
     else:
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.uv.smart_project(angle_limit=radians(70), island_margin=.0016, area_weight=.4, correct_aspect=True)
