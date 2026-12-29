@@ -35,130 +35,118 @@ export function createBrushedMaps(size = 512) {
   return { roughnessMap: tex(rough), normalMap: tex(norm) };
 }
 
-export type KeyPose = { pitch: number; yaw: number; roll: number };
+/** Tiled cloud noise for patina (r) and hand-finished waviness (g, b). One lookup instead of forty hashes per pixel. */
+export function createPatina(size = 512) {
+  const rnd = seeded(23), d = new Uint8Array(size * size * 4);
+  const layer = (n: number) => {
+    const g = Float32Array.from({ length: n * n }, rnd);
+    return (x: number, y: number) => {
+      const u = (x / size) * n, v = (y / size) * n, i = u | 0, j = v | 0, a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b);
+      const at = (k: number, l: number) => g[(l % n) * n + (k % n)];
+      return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+    };
+  };
+  const big = layer(20), mid = layer(68), fine = layer(230), wa = layer(9), wb = layer(8);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) d.set([(big(x, y) * 0.45 + mid(x, y) * 0.33 + fine(x, y) * 0.22) * 255, wa(x, y) * 255, wb(x, y) * 255, 255], (y * size + x) * 4);
+  const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
-/** Directions the front faces reflect, for a pose seen from `view`. */
-export function reflectionFrame(pose: KeyPose, view = new THREE.Vector3(0, 0, 1)) {
-  const e = new THREE.Euler(pose.pitch, pose.yaw, pose.roll), n = new THREE.Vector3(0, 0, 1).applyEuler(e);
-  const face = n.clone().multiplyScalar(2 * n.dot(view)).sub(view).normalize();
-  const along = new THREE.Vector3(1, 0, 0).applyEuler(e);
+const FRONT = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3(), rel = new THREE.Quaternion();
+
+/** Directions the front faces reflect, seen by the camera and in camera space. The studio travels with the camera. */
+export function aimSoftboxes(u: BrassUniforms, part: THREE.Quaternion, camera: THREE.Quaternion) {
+  rel.copy(camera).invert().multiply(part);
+  n.copy(FRONT).applyQuaternion(rel);
+  const face = u.uFace.value.copy(n).multiplyScalar(2 * n.z).sub(FRONT).normalize();
+  const along = u.uAlong.value.set(1, 0, 0).applyQuaternion(rel);
   along.addScaledVector(face, -along.dot(face)).normalize();
-  return { face, along, across: new THREE.Vector3().crossVectors(face, along) };
+  u.uAcross.value.crossVectors(face, along);
 }
 
-/**
- * Product-photography set, built around the direction the front faces actually reflect:
- * a low fill in front, and panels that feed the chamfer on each side. The long softboxes that
- * sweep across the faces are evaluated in the brass shader, where they stay crisp.
- */
-export function createStudioEnv(gl: THREE.WebGLRenderer, pose: KeyPose, view = new THREE.Vector3(0, 0, 1)) {
-  const set = new THREE.Scene();
-  const trash: { dispose(): void }[] = [];
-  const { face, across } = reflectionFrame(pose, view);
-  const panel = (w: number, h: number, pos: THREE.Vector3, up: THREE.Vector3, color: string, power: number, edge = 0.25) => {
-    const g = new THREE.PlaneGeometry(w, h);
-    const m = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: { c: { value: new THREE.Color(color).multiplyScalar(power) }, e: { value: edge } },
-      vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "varying vec2 v;uniform vec3 c;uniform float e;void main(){vec2 d=smoothstep(vec2(0.),vec2(e),v)*smoothstep(vec2(0.),vec2(e),1.-v);gl_FragColor=vec4(c*d.x*d.y,1.);}",
-    });
-    const p = new THREE.Mesh(g, m);
-    p.position.copy(pos);
-    p.up.copy(up);
-    p.lookAt(0, 0, 0);
-    set.add(p);
-    trash.push(g, m);
-  };
-  const g = new THREE.SphereGeometry(20, 32, 16);
-  const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    vertexShader: "varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader:
-      "varying vec3 p;void main(){vec3 a=vec3(.018,.028,.025),b=vec3(.075,.062,.044);gl_FragColor=vec4(mix(a,b,smoothstep(-.7,.9,p.y)),1.);}",
-  });
-  set.add(new THREE.Mesh(g, m));
-  trash.push(g, m);
-  panel(12, 7, face.clone().multiplyScalar(10).addScaledVector(across, 2), across, "#fff0da", 0.34, 0.4);
-  // what the chamfers and sides see
-  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), Z = V(0, 0, 1);
-  panel(18, 5, V(0, 9, 1.5), Z, "#fff0d8", 7);
-  panel(4, 14, V(-9.5, 1, 1), Y, "#ffdca6", 5);
-  panel(4, 14, V(9.5, 0, 0), Y, "#ffc27a", 3);
-  panel(18, 4, V(0, -9, 2), Z, "#ff9a4c", 1.5);
-  panel(14, 14, V(5, 0, -11), Y, "#c98a4a", 0.5);
-  const pm = new THREE.PMREMGenerator(gl);
-  const rt = pm.fromScene(set, 0.006);
-  pm.dispose();
-  trash.forEach((t) => t.dispose());
-  return rt;
-}
+type Finish = {
+  color: string;
+  /** strength of the long softboxes, and the even light between them */
+  bands: number; fill: number;
+  /** 0 = crisp softbox edges, 1 = very soft */
+  soft: number;
+  /** hand-finished waviness, and how far the brushing breaks up the edges */
+  wave: number; streak: number;
+  env: number;
+};
+const uniformsFor = (f: Finish, patina: THREE.Texture) => ({
+  uTime: { value: 0 }, uCity: { value: 0 }, uSpan: { value: 0.27 }, uShift: { value: 0 }, uPatina: { value: patina },
+  uFace: { value: new THREE.Vector3(0, 0, 1) }, uAlong: { value: new THREE.Vector3(1, 0, 0) }, uAcross: { value: new THREE.Vector3(0, 1, 0) },
+  uBands: { value: new THREE.Vector4(f.bands, f.fill, 0.045 + f.soft * 0.16, f.streak) }, uWave: { value: f.wave },
+});
+export type BrassUniforms = ReturnType<typeof uniformsFor>;
 
-const NOISE = /* glsl */ `
-float kh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float kn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(kh(i),kh(i+vec3(1,0,0)),f.x),mix(kh(i+vec3(0,1,0)),kh(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(kh(i+vec3(0,0,1)),kh(i+vec3(1,0,1)),f.x),mix(kh(i+vec3(0,1,1)),kh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
+/** Finishes: the key as approved, a calmer plate, and the shaded metal inside the lock. */
+export const FINISH = {
+  key: { color: "#bd9048", bands: 1.12, fill: 0.03, soft: 0, wave: 0.06, streak: 0.1, env: 1 },
+  plate: { color: "#a57c3d", bands: 0.42, fill: 0.34, soft: 1, wave: 0.012, streak: 0.02, env: 0.7 },
+  bore: { color: "#b08a48", bands: 0, fill: 0, soft: 1, wave: 0.01, streak: 0, env: 0.3 },
+} satisfies Record<string, Finish>;
 
-/** Aged brushed brass. `city` adds passing amber and red street light on edges that face the road. */
-export function createBrass(envMap: THREE.Texture, maps: ReturnType<typeof createBrushedMaps>, frame: ReturnType<typeof reflectionFrame>, span: number, city: number) {
-  const uniforms = {
-    uTime: { value: 0 },
-    uCity: { value: city },
-    uFace: { value: frame.face },
-    uAlong: { value: frame.along },
-    uAcross: { value: frame.across },
-    uSpan: { value: span },
-  };
+/** Aged brushed brass, lit in camera space. uCity adds passing amber and red street light on edges that face the road. */
+export function createBrass(finish: Finish, envMap: THREE.Texture, maps: ReturnType<typeof createBrushedMaps>, patina: THREE.Texture) {
+  const uniforms = uniformsFor(finish, patina);
   const mat = new THREE.MeshStandardMaterial({
-    color: "#bd9048",
+    color: finish.color,
     metalness: 1,
     roughness: 0.27,
     ...maps,
     normalScale: new THREE.Vector2(0.55, 0.55),
     envMap,
-    envMapIntensity: 1,
+    envMapIntensity: finish.env,
   });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vKp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvKp = position;");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPat;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPat = position.xy * .25 + position.z * vec2(.31, .17);");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vKp; uniform float uTime; uniform float uCity; uniform vec3 uFace, uAlong, uAcross; uniform float uSpan;${NOISE}\nfloat softbox(float s, float c, float w){ return 1. - smoothstep(w - .045, w + .075, abs(s - c)); }`)
       .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-        float age = kn(vKp * 5.) * .45 + kn(vKp * 17.) * .33 + kn(vKp * 60.) * .22;
-        diffuseColor.rgb *= mix(vec3(1.04), vec3(.80, .77, .70), smoothstep(.4, .8, age));`,
+        "#include <common>",
+        `#include <common>
+        varying vec2 vPat; uniform sampler2D uPatina; uniform float uTime, uCity, uSpan, uShift, uWave; uniform vec3 uFace, uAlong, uAcross; uniform vec4 uBands;
+        float softbox(float s, float c, float w){ return 1. - smoothstep(w - uBands.z, w + uBands.z * 1.65, abs(s - c)); }`,
       )
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= mix(.88, 1.3, smoothstep(.35, .75, age));")
+      .replace(
+        "#include <envmap_physical_pars_fragment>",
+        THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/inverseTransformDirection\( (\w+), viewMatrix \)/g, "$1"),
+      )
+      // pure metal has no diffuse light, so skip that half of the reflection lookup
+      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace(/\w+ \+= getIBLIrradiance\( geometryNormal \);/g, ""))
+      .replace("#include <color_fragment>", "#include <color_fragment>\nvec4 pat = texture2D(uPatina, vPat);\ndiffuseColor.rgb *= mix(vec3(1.04), vec3(.80, .77, .70), smoothstep(.4, .8, pat.r));")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= mix(.88, 1.3, smoothstep(.35, .75, pat.r));")
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         // hand-finished faces are never optically flat
         #ifdef USE_TANGENT
-        normal = normalize(normal + vTangent * (kn(vKp * vec3(2.3, 3.1, 1.) + 7.) - .5) * .06 + vBitangent * (kn(vKp * vec3(1.7, 3.7, 1.) + 19.) - .5) * .06);
+        normal = normalize(normal + vTangent * (pat.g - .5) * uWave + vBitangent * (pat.b - .5) * uWave);
         #endif`,
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         vec3 rr = reflect(-normalize(vViewPosition), normal);
-        vec3 rw = inverseTransformDirection(rr, viewMatrix);
-        float rf = dot(rw, uFace);
-        if (rf > .5) {
+        float rf = dot(rr, uFace);
+        if (rf > .4 && uBands.x > 0.) {
           // long, slightly leaning softboxes; brushing breaks up their edges
-          float bs = (dot(rw, uAlong) + dot(rw, uAcross) * .8) / rf / uSpan + (roughnessFactor / roughness - 1.) * .10;
+          float bs = (dot(rr, uAlong) + dot(rr, uAcross) * .8) / rf / uSpan + (roughnessFactor / roughness - 1.) * uBands.w + uShift;
+          bs = mod(bs + 1.09, 2.18) - 1.09;
           float L = softbox(bs, -.90, .075) * .95 + softbox(bs, -.52, .10) * 1.05 + softbox(bs, -.10, .11) * .95
                   + softbox(bs, .34, .09) * .9 + softbox(bs, .72, .085) * 1.05 + softbox(bs, 1.04, .07) * .95;
-          float lid = smoothstep(.5, .9, rf);
-          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .92, .76) * (L * 1.12 + .03) * lid;
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .92, .76) * (min(L, 1.1) * uBands.x + uBands.y) * smoothstep(.4, .9, rf);
         }
         if (uCity > 0.) {
-          float px = -vViewPosition.x, down = smoothstep(-.05, -.95, rr.y);
+          float px = -vViewPosition.x / vViewPosition.z * 9., down = smoothstep(-.05, -.95, rr.y);
           vec3 passing = vec3(0.);
           for (int i = 0; i < 5; i++) {
             float fi = float(i), dir = mod(fi, 2.) < .5 ? 1. : -1.;
@@ -171,4 +159,68 @@ export function createBrass(envMap: THREE.Texture, maps: ReturnType<typeof creat
       );
   };
   return { mat, uniforms };
+}
+
+/**
+ * The plate and the metal inside the lock fill the screen on the way through, so they use only what they need:
+ * one brushed normal, one reflection lookup, the softboxes and the lamp of the cafe. Same formulas as the key's material.
+ */
+export function createLockBrass(finish: Finish, envMap: THREE.Texture, maps: ReturnType<typeof createBrushedMaps>, patina: THREE.Texture) {
+  const h = (envMap.image as { height: number }).height, mips = Math.log2(h) - 2;
+  const uniforms = {
+    ...uniformsFor(finish, patina),
+    uColor: { value: new THREE.Color(finish.color) }, uEnv: { value: finish.env }, envMap: { value: envMap }, brushed: { value: maps.normalMap },
+    uLamp: { value: new THREE.Vector3() }, uLampColor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color() },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    defines: { ENVMAP_TYPE_CUBE_UV: "", CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** mips, 112))).toString(), CUBEUV_TEXEL_HEIGHT: (1 / h).toString(), CUBEUV_MAX_MIP: `${mips.toFixed(1)}`, ...(finish.bands ? { BANDS: "" } : {}) },
+    vertexShader: `
+      attribute vec4 tangent; varying vec3 vN, vT, vB, vPos; varying vec2 vPat, vU;
+      void main(){
+        vN = normalMatrix * normal; vT = (modelViewMatrix * vec4(tangent.xyz, 0.)).xyz; vB = cross(vN, vT) * tangent.w;
+        vPat = position.xy * .25 + position.z * vec2(.31, .17); vU = uv;
+        vec4 m = modelViewMatrix * vec4(position, 1.); vPos = m.xyz; gl_Position = projectionMatrix * m;
+      }`,
+    fragmentShader: `
+      #include <common>
+      #include <cube_uv_reflection_fragment>
+      varying vec3 vN, vT, vB, vPos; varying vec2 vPat, vU;
+      uniform sampler2D uPatina, brushed, envMap; uniform float uSpan, uShift, uWave, uEnv; uniform vec4 uBands;
+      uniform vec3 uFace, uAlong, uAcross, uColor, uLamp, uLampColor, uSun, uSunColor;
+      float softbox(float s, float c, float w){ return 1. - smoothstep(w - uBands.z, w + uBands.z * 1.65, abs(s - c)); }
+      float ggx(vec3 n, vec3 v, vec3 l, float a2){
+        vec3 hv = normalize(v + l); float nh = saturate(dot(n, hv)), nl = saturate(dot(n, l)), nv = saturate(dot(n, v)), d = nh * nh * (a2 - 1.) + 1.;
+        return a2 / (PI * d * d) * .5 * nl / max(nl * sqrt(a2 + (1. - a2) * nv * nv) + nv * sqrt(a2 + (1. - a2) * nl * nl), 1e-5);
+      }
+      void main(){
+        vec4 pat = texture2D(uPatina, vPat); vec3 t = normalize(vT), b = normalize(vB), n = normalize(vN), v = normalize(-vPos);
+        vec2 br = (texture2D(brushed, vU).xy * 2. - 1.) * .55 + (pat.gb - .5) * uWave;
+        n = normalize(n + t * br.x + b * br.y);
+        vec3 color = uColor * mix(vec3(1.04), vec3(.80, .77, .70), smoothstep(.4, .8, pat.r));
+        float rough = .22 * mix(.88, 1.3, smoothstep(.35, .75, pat.r)), a = rough * rough, a2 = a * a;
+        vec3 rr = reflect(-v, n), light = textureCubeUV(envMap, normalize(mix(rr, n, a)), rough).rgb * uEnv;
+        vec3 lamp = uLamp - vPos; float far = length(lamp), att = saturate(1. - pow4(far / .42)); light += uLampColor * (ggx(n, v, lamp / far, a2) * att * att / far);
+        #ifdef BANDS
+        light += uSunColor * ggx(n, v, uSun, a2);
+        float rf = dot(rr, uFace);
+        if (rf > .4) {
+          float bs = mod((dot(rr, uAlong) + dot(rr, uAcross) * .8) / rf / uSpan + uShift + 1.09, 2.18) - 1.09;
+          float L = softbox(bs, -.90, .075) * .95 + softbox(bs, -.52, .10) * 1.05 + softbox(bs, -.10, .11) * .95 + softbox(bs, .34, .09) * .9 + softbox(bs, .72, .085) * 1.05 + softbox(bs, 1.04, .07) * .95;
+          light += vec3(1., .92, .76) * (min(L, 1.1) * uBands.x + uBands.y) * smoothstep(.4, .9, rf);
+        }
+        #endif
+        gl_FragColor = vec4(color * light, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  return { mat, uniforms };
+}
+/** Lamp and street light, in camera space like everything else in the metal shaders. */
+export function lightLock(u: ReturnType<typeof createLockBrass>["uniforms"], camera: THREE.Camera, lamp: THREE.PointLight, sun: THREE.DirectionalLight) {
+  u.uLamp.value.setFromMatrixPosition(lamp.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+  u.uLampColor.value.copy(lamp.color).multiplyScalar(lamp.intensity);
+  u.uSun.value.copy(sun.position).transformDirection(camera.matrixWorldInverse);
+  u.uSunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
 }

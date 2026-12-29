@@ -42,3 +42,84 @@ body {
   outline: 2px solid var(--color-cream);
   outline-offset: 3px;
 }
+
+/* header and copy follow the scene: cream on the street, deep green in the bright cafe */
+.ui {
+  color: var(--color-cream);
+  transition: color 0.45s ease;
+}
+/* readable over the bright metal inside the lock */
+header.ui .btn {
+  text-shadow: 0 0 7px rgb(28 18 6 / 0.75), 0 0 2px rgb(28 18 6 / 0.5);
+}
+[data-inside] > header.ui .btn {
+  text-shadow: none;
+}
+[data-inside] > header.ui {
+  color: var(--color-deep);
+}
+.logo {
+  background: currentColor;
+  mask: url("/brand/logo.svg") center / contain no-repeat;
+}
+/* until the loader is done only the line is on screen */
+.site header,
+[data-hero-copy] > * {
+  transition:
+    opacity 0.9s ease,
+    color 0.45s ease;
+}
+.site:not([data-ready]) header,
+.site:not([data-ready]) [data-hero-copy] > * {
+  opacity: 0;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.layer img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lights {
+  container-type: size;
+}
+.lights i {
+  position: absolute;
+  left: 50%;
+  top: 65%;
+  width: 3.4cqh;
+  height: 15cqh;
+  margin: -7.5cqh 0 0 -1.7cqh;
+  opacity: 0;
+  animation: drive linear infinite;
+}
+.lights .w {
+  background: radial-gradient(closest-side, rgb(255 214 150 / 0.62), rgb(255 170 84 / 0.2) 45%, transparent);
+}
+.lights .r {
+  background: radial-gradient(closest-side, rgb(255 74 40 / 0.62), rgb(255 40 18 / 0.2) 45%, transparent);
+}
+/* even speed on the road looks like acceleration on screen */
+@keyframes drive {
+  0% { transform: translate(0, 0) rotate(var(--a)) scale(0.03); opacity: 0; }
+  25% { transform: translate(calc(var(--x) * 0.05), 2.35cqh) rotate(var(--a)) scale(0.1); opacity: 0.55; }
+  50% { transform: translate(calc(var(--x) * 0.13), 6.1cqh) rotate(var(--a)) scale(0.19); opacity: 0.8; }
+  70% { transform: translate(calc(var(--x) * 0.27), 12.7cqh) rotate(var(--a)) scale(0.34); opacity: 0.9; }
+  85% { transform: translate(calc(var(--x) * 0.52), 24.4cqh) rotate(var(--a)) scale(0.6); opacity: 0.8; }
+  100% { transform: translate(calc(var(--x) * 1.1), 51.7cqh) rotate(var(--a)) scale(1.15); opacity: 0; }
+}
+
+/* light, not paint: it adds to the scene, spreading from the opening. Kept tiny and scaled up, so it costs no memory. */
+.flash {
+  left: calc(50% - 150px);
+  top: calc(50% - 150px);
+  width: 300px;
+  height: 300px;
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+  background: radial-gradient(closest-side, #ffe0b0 0, #ffc98a 14%, #fba95f 32%, #e07f3a 52%, rgb(184 92 38 / 0.6) 74%, transparent 100%);
+}
