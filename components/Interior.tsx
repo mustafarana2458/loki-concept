@@ -10,10 +10,10 @@ const GRADE = new THREE.Color(1.04, 0.9, 0.7);
 
 type Atlas = keyof typeof ranges;
 const ATLASES = Object.keys(ranges) as Atlas[];
-const TILES = { walnut: [1.1, 1.1], cream: [3.2, 3.2], olive: [2.6, 2.6], floor: [0.4, 0.4], plaster: [0.9, 0.9] } as const;
+const TILES = { walnut: [1.1, 1.1], cream: [3.2, 3.2], olive: [2.6, 2.6], floor: [0.4, 0.4], plaster: [0.8, 0.8] } as const;
 type Tile = keyof typeof TILES;
 const SHINE: Record<string, [number, number]> = { walnut: [0.36, 0.5], leg: [0.42, 0.45], floor: [0.5, 0.22], ceramic: [0.22, 0.5], coffee: [0.12, 0.6], black: [0.45, 0.4], sign: [0.55, 0.4] };
-const FLAT: Record<string, string> = { ceiling: "#dac5a8", leg: "#4a2a1a", black: "#1e1a16", plinth: "#3a281d", sign: "#17130f", ceramic: "#e9e0d1", coffee: "#7d4e2c", lamp: "#ffffff" };
+const FLAT: Record<string, string> = { ceiling: "#dac5a8", leg: "#4a3322", black: "#1e1a16", plinth: "#352a20", sign: "#17130f", ceramic: "#e9e0d1", coffee: "#7d4e2c", lamp: "#ffffff" };
 
 /** Lighting is baked; reflections only add sheen, so their diffuse part is removed to avoid lighting twice. */
 const dropEnvDiffuse = (s: { fragmentShader: string }) => {

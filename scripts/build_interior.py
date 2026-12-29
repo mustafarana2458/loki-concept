@@ -96,21 +96,22 @@ for x in SPOTS:
     add('spot', lathe([(0, .062), (.026, .062), (.030, .056), (.030, -.062), (.026, -.066), (.022, -.05), (0, -.05)], 28), 'black', 'dim', tilt.copy())
     add('lens', lathe([(0, -.056), (.0225, -.056)], 24), 'lamp', 'dim', tilt.copy())
 # ---- furniture
+ease = lambda t: .5-.5*cos(pi*t)          # packs rings towards both ends, where the arms round off
 def arcpath(rad, a0, a1, z, n, sq=1.0, dz=lambda t: 0):
-    return [Vector((rad*sin(a)*sq, -rad*cos(a), z+dz(i/(n-1)))) for i, a in ((i, a0+(a1-a0)*i/(n-1)) for i in range(n))]
+    return [Vector((rad*sin(a)*sq, -rad*cos(a), z+dz(t))) for t, a in ((ease(i/(n-1)), a0+(a1-a0)*ease(i/(n-1))) for i in range(n))]
 def chair(x, y, a):
     """barrel chair: sitter faces +y before rotation, back towards -y."""
     M = place(x, y, a); A = radians(118)
     end = lambda t: min(1, (1-abs(2*t-1))/.085)       # rounded ends
-    rnd = lambda t: max(.12, (1-(1-end(t))**2)**.5)
+    rnd = lambda t: max(.03, (1-(1-end(t))**2)**.5)
     cen = lambda t: 1-abs(2*t-1)                       # 1 at the back, 0 at arm tips
-    band = arcpath(.262, -A, A, .69, 60, 1.06, lambda t: -.018+.03*cen(t))
-    add('chair_band', sweep(band, Vector((0, 0, 1)), lambda t: (.036*rnd(t), (.055+.034*min(1, cen(t)*1.7))*rnd(t)), n=22, p=3), 'cream', 'furniture', M.copy())
+    band = arcpath(.262, -A, A, .69, 72, 1.06, lambda t: -.018+.03*cen(t))
+    add('chair_band', sweep(band, Vector((0, 0, 1)), lambda q: (lambda t: (.036*rnd(t), (.055+.034*min(1, cen(t)*1.7))*rnd(t)))(ease(q)), n=32, p=2.8), 'cream', 'furniture', M.copy())
     rail = arcpath(.268, -A*.965, A*.965, .598, 48, 1.06, lambda t: -.002+.006*cen(t))
     add('chair_rail', sweep(rail, Vector((0, 0, 1)), lambda t: (.021, .014), n=10, p=4), 'leg', 'furniture', M.copy())
-    prof = [(0, .37), (.20, .37), (.232, .374), (.247, .39), (.252, .42), (.248, .447), (.232, .463), (.20, .471), (.12, .476), (0, .478)]
-    add('chair_seat', lathe(prof, 48), 'cream', 'furniture', M @ Matrix.Diagonal((1.02, 1, 1, 1)))
-    add('chair_frame', lathe([(0, .345), (.218, .345), (.224, .35), (.224, .372), (0, .372)], 40), 'leg', 'furniture', M.copy())
+    prof = [(0, .37), (.20, .37), (.222, .3715), (.238, .379), (.2475, .391), (.2515, .407), (.252, .425), (.2495, .441), (.243, .454), (.232, .463), (.217, .4685), (.20, .4715), (.12, .476), (0, .478)]
+    add('chair_seat', lathe(prof, 80), 'cream', 'furniture', M @ Matrix.Diagonal((1.02, 1, 1, 1)))
+    add('chair_frame', lathe([(0, .345), (.218, .345), (.224, .35), (.224, .372), (0, .372)], 72), 'leg', 'furniture', M.copy())
     for sx, an in ((-1, 42), (1, 42), (-1, 108), (1, 108)):
         q = radians(an); top = Vector((sx*.268*1.06*sin(q), -.268*cos(q), .60)); bot = Vector((top.x*1.07, top.y*1.16, 0))
         pts = [bot.lerp(top, i/8) for i in range(9)]

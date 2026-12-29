@@ -42,9 +42,14 @@ export default function StillCanvas({ scene }: { scene: "key" | "interior" }) {
     <Canvas
       dpr={[1, 2]}
       camera={{ position: [0, 0, HERO_CAM.z], fov: HERO_CAM.fov, near: 0.1, far: 60 }}
-      gl={{ antialias: true, toneMapping: THREE.AgXToneMapping, toneMappingExposure: scene === "key" ? 1.25 : 1.5 }}
+      gl={(p) => {
+        const r = new THREE.WebGLRenderer({ ...p, antialias: true } as THREE.WebGLRendererParameters);
+        r.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // skips a slow, noisy driver query
+        return r;
+      }}
       onCreated={({ gl }) => {
-        gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
+        gl.toneMapping = THREE.AgXToneMapping;
+        gl.toneMappingExposure = scene === "key" ? 1.25 : 1.45;
       }}
       style={{ position: "fixed", inset: 0 }}
     >
