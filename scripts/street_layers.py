@@ -4,7 +4,7 @@ The quiet zone behind the key is baked in, so it costs nothing while scrolling."
 import numpy as np, sys, os
 from PIL import Image
 from scipy.ndimage import gaussian_filter
-R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); which = sys.argv[1]
+R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); which = sys.argv[1]; CALM = len(sys.argv) > 2 and sys.argv[2] == 'calm'      # calm: one picture, no traffic, for the coffee cart
 BLUR = dict(far=.0050, near=.0056, wire=.0032, ride=.0044); HAZE = dict(far=.34, near=.05, wire=.0, ride=.0)
 enc = lambda x: np.where(x < .0031308, x*12.92, 1.055*np.maximum(x, 1e-9)**(1/2.4)-.055)
 def tone(x, k=.62):                                      # shoulder on the brightest channel, so lamps stay amber
@@ -29,7 +29,7 @@ def save(name, rgb, al):                                 # rgb is display-referr
     h, w = rgb.shape[:2]; im = np.concatenate([rgb, al], -1)*255+np.random.default_rng(1).uniform(0, 1, (h, w, 1)); im = np.clip(im, 0, 255).astype('uint8')
     o = Image.fromarray(im if name != 'back' else im[..., :3]); p = f'{R}/public/street/{which}-{name}.webp'; o.save(p, quality=95 if name == 'back' else 80, method=6); print(which, name, os.path.getsize(p)//1024, 'KB'); return Image.open(p).convert('RGBA')
 prev = None
-for lay in ('far', 'near', 'wire', 'ride'):
+for lay in ('far', 'near', 'wire') if CALM else ('far', 'near', 'wire', 'ride'):
     a = np.load(f'{R}/.cache/st_{which}_{lay}.npy'); h, w = a.shape[:2]; y = np.linspace(0, 1, h)[:, None, None]
     s = BLUR[lay]*h; c = a[..., :3]; al = np.clip(a[..., 3:], 0, 1)
     glow = c*np.minimum(1, 16/np.maximum(c.max(-1, keepdims=True), 1e-6))
@@ -42,12 +42,17 @@ for lay in ('far', 'near', 'wire', 'ride'):
     lum = tone(b).max(-1, keepdims=True); ab = np.clip(np.maximum(ab, lum), 0, 1)
     rgb = tone(b)/np.maximum(ab, 1e-3)
     rgb = enc(np.clip(rgb, 0, 1)); x, yy, key, page = zones(h, w); shade = enc(SHADE)
+    if CALM: key = key*0; page = page*.55
     if lay == 'far': base = rgb; continue
     if lay == 'near':
         rgb = base*(1-ab)+rgb*ab; ab = np.ones_like(ab)
         soft = np.stack([gaussian_filter(rgb[..., i], .022*h, mode='nearest') for i in range(3)], -1); rgb = rgb*(1-key)+soft*key   # quieter detail behind the key
-        rgb = np.clip(rgb+trails(x, yy), 0, 1)
+        rgb = np.clip(rgb+trails(x, yy)*(not CALM), 0, 1)
     if lay == 'wire': ab = ab*(1-.80*key)                # no bulbs or wires fighting the letters
     a = np.maximum(.66*key, page); rgb = rgb*(1-a)+shade*a
+    if CALM:
+        prev = np.concatenate([rgb, ab], -1) if prev is None else np.concatenate([prev[..., :3]*(1-ab)+rgb*ab, prev[..., 3:]], -1); continue
     f = save(dict(near='back', wire='wire', ride='ride')[lay], rgb, ab); prev = f if prev is None else Image.alpha_composite(prev, f)
+if CALM:
+    o = Image.fromarray((np.clip(prev[..., :3]*.92*255+np.random.default_rng(1).uniform(0, 1, prev.shape[:2]+(1,)), 0, 255)).astype('uint8')); p = f'{R}/public/street/{which}-calm.webp'; o.save(p, quality=90, method=6); print(which, 'calm', o.size, os.path.getsize(p)//1024, 'KB'); sys.exit()
 prev.convert('RGB').save(f'{R}/.cache/street-{which}.png')

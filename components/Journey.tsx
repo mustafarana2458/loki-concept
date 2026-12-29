@@ -1,3 +1,4 @@
+import { Cart } from "./Cart";
 import { Night } from "./Night";
 import { Wall } from "./Wall";
 
@@ -5,6 +6,7 @@ import { Wall } from "./Wall";
 export function JourneyStage() {
   return (
     <div data-journey className="pointer-events-none sticky top-0 -mt-[100lvh] h-lvh overflow-clip">
+      <Cart />
       <Night />
       <Wall />
       <canvas data-key className="invisible absolute left-0 top-0 origin-top-left will-change-transform" aria-hidden="true" />
