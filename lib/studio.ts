@@ -1,10 +1,10 @@
 import * as THREE from "three";
+import { seeded } from "./random";
 
 /** Brushed-metal detail: long horizontal scratches as roughness + normal maps. */
 export function createBrushedMaps(size = 512) {
   const h = new Float32Array(size * size);
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rnd = seeded(7);
   for (let y = 0; y < size; y++) {
     const row = (rnd() - 0.5) * 0.7;
     for (let x = 0; x < size; x++) h[y * size + x] = row;

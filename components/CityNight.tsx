@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { seeded } from "@/lib/random";
 
 /** Lahore traffic at night, fully out of focus: soft discs in two streams plus a dim skyline glow. No signs, no plates. */
 const VERT = /* glsl */ `
@@ -27,8 +28,7 @@ void main(){ vec2 p=(v-.5)*vec2(aspect,1.);
 
 export function CityNight({ width, height }: { width: number; height: number }) {
   const { back, lights, geo } = useMemo(() => {
-    let s = 11;
-    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const rnd = seeded(11);
     const disc: number[] = [], tint: number[] = [];
     const push = (x: number, y: number, r: number, soft: number, col: string, a: number) => {
       const c = new THREE.Color(col);

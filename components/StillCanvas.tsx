@@ -18,14 +18,14 @@ export const INTERIOR_CAM = {
 } as const;
 
 function InteriorCamera() {
-  const { camera, size } = useThree();
+  const size = useThree((s) => s.size), get = useThree((s) => s.get);
   useEffect(() => {
-    const c = camera as THREE.PerspectiveCamera, v = size.width / size.height < 0.8 ? INTERIOR_CAM.mobile : INTERIOR_CAM.desktop;
+    const c = get().camera as THREE.PerspectiveCamera, v = size.width / size.height < 0.8 ? INTERIOR_CAM.mobile : INTERIOR_CAM.desktop;
     c.position.fromArray(v.pos);
     c.fov = v.fov;
     c.lookAt(v.look[0], v.look[1], v.look[2]);
     c.updateProjectionMatrix();
-  }, [camera, size]);
+  }, [get, size]);
   return null;
 }
 
