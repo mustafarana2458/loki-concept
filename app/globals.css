@@ -1,12 +1,44 @@
 @import "tailwindcss";
 
-:root {
-  --deep-green: #01322f;
-  --cream: #fae9d9;
+@theme inline {
+  --color-cream: #fae9d9;
+  --color-deep: #01322f;
+  --font-sans: var(--font-lexend), system-ui, sans-serif;
+  --font-script: var(--font-sacramento), cursive;
 }
 
 body {
-  background: var(--deep-green);
-  color: var(--cream);
-  font-family: system-ui, sans-serif;
+  background: var(--color-deep);
+  color: var(--color-cream);
+  font-family: var(--font-sans);
+}
+
+.accent {
+  font-family: var(--font-script);
+  font-size: 1.62em;
+  line-height: 0.6;
+  letter-spacing: 0;
+}
+
+.btn {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 300;
+  cursor: pointer;
+}
+
+.btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cream);
+  outline-offset: 3px;
 }

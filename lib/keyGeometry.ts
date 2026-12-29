@@ -7,14 +7,14 @@ import logo from "./logo.json";
 export const KEY_SCALE = 0.01;
 export const KEY_LENGTH = logo.width * KEY_SCALE;
 const DEPTH = 15;
-const BEVEL = 1.7;
+const BEVEL = 1.5;
 
 function shapes(d: string): THREE.Shape[] {
   const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="${d}"/></svg>`);
   return data.paths.flatMap((p) => SVGLoader.createShapes(p));
 }
 
-/** The exact logo silhouette, extruded. The bevel is cut inwards so the outline never grows. */
+/** The exact logo silhouette, extruded, with one narrow chamfer cut inwards so the outline never grows. */
 export function createKeyGeometry() {
   const { L, key, hole, I } = logo.paths;
   const parts = [L, key + hole, I].flatMap(shapes).map((s) => {
@@ -24,7 +24,7 @@ export function createKeyGeometry() {
       bevelThickness: BEVEL,
       bevelSize: BEVEL,
       bevelOffset: -BEVEL,
-      bevelSegments: 5,
+      bevelSegments: 1,
       curveSegments: 40,
     });
     g.translate(0, 0, -(DEPTH - BEVEL * 2) / 2);
@@ -58,18 +58,6 @@ export function createKeyGeometry() {
     }
   }
   out.setAttribute("tangent", new THREE.BufferAttribute(tan, 4));
-  out.scale(KEY_SCALE, KEY_SCALE, KEY_SCALE);
-  return out;
-}
-
-/** Two short, dark rails set back behind the gaps L-O and K-I. */
-export function createRailGeometry() {
-  const rail = (x0: number, x1: number) => {
-    const g = new THREE.BoxGeometry(x1 - x0, 4.5, 3);
-    g.translate((x0 + x1) / 2, -41, -6);
-    return g;
-  };
-  const out = mergeGeometries([rail(-226, -152), rail(214, 258)])!;
   out.scale(KEY_SCALE, KEY_SCALE, KEY_SCALE);
   return out;
 }
