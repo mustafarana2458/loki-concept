@@ -219,7 +219,7 @@ export function Site() {
       const seconds = now / 1000;
       const covered = u > 2.97, away3d = !isStill && !compiled && stageOf === "done";
       // pictures stand in for the live 3D without WebGL, and for the moment it needs to come back
-      if (isStill || away3d) stills[1].style.opacity = String(ramp(p, 0.4, 0.6));
+      if (isStill || away3d) stills[1].style.opacity = String(away3d ? ramp(p, 0.495, 0.505) : ramp(p, 0.4, 0.6));
       stills[0].parentElement!.style.visibility = (isStill || away3d) && !covered ? "visible" : "hidden";
       if (!isStill) {
         const alive = stageOf === "done" ? ramp((now - openAt) / 1000, 0, 2.5) : 0, swing = view.w < 768 ? 1.5 : 1;

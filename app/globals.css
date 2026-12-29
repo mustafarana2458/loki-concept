@@ -140,6 +140,7 @@ header.ui .btn {
   text-wrap: balance;
 }
 .line {
+  text-wrap: balance;
   font-size: clamp(13px, 1.15vw, 18px);
   font-weight: 300;
   line-height: 1.5;

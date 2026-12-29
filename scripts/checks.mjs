@@ -101,6 +101,7 @@ async function desktop() {
   await to(p, 13);
   await p.waitForTimeout(1500);
   await to(p, 1);
+  await p.waitForTimeout(2500); // the live 3D comes back
   await p.waitForTimeout(900);
   const a = await pic(p, "half");
   await p.setViewportSize({ width: 1100, height: 760 });
