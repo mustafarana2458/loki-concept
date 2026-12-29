@@ -19,8 +19,8 @@ const WORKSHOPS = [
   // cup and saucer
   ring(-10, 56, 17, 4.6), "M-27 56C-27 69-20 75.5-10 75.5C0 75.5 7 69 7 56", "M6.6 60C15 58.5 14.5 70 3.4 69.6", ring(-10, 77.5, 21, 3.4),
   "M-10 59.4C-15 57-16.4 54.6-13.4 54C-11.6 53.7-10.4 54.7-10 55.4C-9.6 54.7-8.4 53.7-6.6 54C-3.6 54.6-5 57-10 59.4",
-  // tamper and beans
-  "M-5 98C-8.6 103-3 106-3 112H3C3 106 8.600 103 5 98C3.600 94.600-3.600 94.600-5 98Z", "M-12 112H12V119.500H-12Z",
+  // portafilter and beans
+  "M-17 95H7V98.500H-17Z", "M-15.500 98.500C-15.500 107-12.500 109-9 109H-1C2.500 109 5.500 107 5.500 98.500", "M7 96.700H11M11 94.600H20C22.600 94.600 22.600 98.800 20 98.800H11Z", "M-8.500 109V113.500M-1.500 109V113.500",
   "M-24 124C-27 119-22 113-18.500 114.500C-15 117-18.500 125-24 124ZM-23 123C-22.500 119-19.500 119-19.500 115",
   "M24 124C27 119 22 113 18.500 114.500C15 117 18.500 125 24 124ZM23 123C22.500 119 19.500 119 19.500 115",
 ];
@@ -40,7 +40,7 @@ const MOVIES = [
 /** The dark cafe with the keyhole projection. */
 export function Night() {
   return (
-    <div data-night-scene className="invisible absolute inset-0 text-cream">
+    <div data-night-scene className="z-2 invisible absolute inset-0 text-cream">
       <div data-hole className="absolute bg-[#1b140b]" />
       <div data-screen className="screen absolute">
         <Art name="workshops" lines={WORKSHOPS} />

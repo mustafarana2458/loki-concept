@@ -4,7 +4,7 @@ export const INSTAGRAM = "https://www.instagram.com/lokicoffee.pk/";
 
 export function Cart() {
   return (
-    <section data-cart-scene aria-labelledby="cart-title" className="absolute inset-0 text-cream opacity-0">
+    <section data-cart-scene aria-labelledby="cart-title" className="z-1 absolute inset-0 text-cream opacity-0">
       <Pic part="cart" pic="street/{v}-calm" className="absolute inset-0 h-full w-full object-cover" />
       <div data-cart className="absolute">
         <Pic part="cart" pic="sets/cart-ground" data-cart-ground="" className="absolute inset-0 h-full w-full" />

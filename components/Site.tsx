@@ -86,7 +86,7 @@ export function Site() {
     const street = $("[data-street]"), layers = [...el.querySelectorAll<HTMLElement>("[data-layer]")], live = $("[data-live]"), film = $<HTMLCanvasElement>("[data-film]");
     const heroCopy = $("[data-hero-copy]"), endCopy = $("[data-end-copy]"), stills = [...el.querySelectorAll<HTMLElement>("[data-still]")];
     const filming = !!window.__siteVideoCapture, stepped = !!window.__lokiRender, isStill = mode === "still";
-    const journey = createJourney(el, calm);
+    const journey = createJourney(el, calm, !!window.__siteVideoCapture);
     const passage = !isStill && !room ? createPassage(film as unknown as HTMLCanvasElement) : null;
     const lenis = isStill || filming || stepped ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9, autoRaf: false });
 
@@ -169,7 +169,7 @@ export function Site() {
     };
     let finish!: () => void;
     const opened = new Promise<void>((r) => (finish = r));
-    if (filming) window.siteVideo = { ready: () => opened };
+    if (filming) window.siteVideo = { ready: () => opened.then(() => journey.all()) };
 
     const open = (now: number) => {
       stageOf = "done";
@@ -396,6 +396,21 @@ export function Site() {
   return (
     <main ref={root} id="story" data-mode={mode} className="site relative" style={{ height: h }}>
       <div data-svh className="pointer-events-none invisible absolute h-svh w-px" aria-hidden="true" />
+      <header className="ui fixed inset-x-0 top-0 z-10 flex items-center justify-between px-5 pt-5 md:px-10 md:pt-8">
+        <a href="#hero" aria-label="LO-KI Coffee, back to the start" className="logo block h-[20px] w-[104px] md:h-[26px] md:w-[132px]" />
+        <nav className="flex items-center gap-1 md:gap-3" aria-label="Main">
+          <button type="button" aria-pressed={soundOn} onClick={toggleSound} className="btn">
+            <span className="sr-only">Sound </span>
+            <svg viewBox="0 0 20 14" className="h-3.5 w-5" aria-hidden="true">
+              {[4, 8, 12, 16].map((x, i) => (
+                <line key={x} x1={x} x2={x} y1={soundOn ? [4, 1, 3, 5][i] : 6.4} y2={soundOn ? [10, 13, 11, 9][i] : 7.6} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              ))}
+            </svg>
+            <span aria-hidden="true">{soundOn ? "On" : "Off"}</span>
+          </button>
+          <button type="button" className="btn" onClick={() => goTo.current("drinks")}>Menu</button>
+        </nav>
+      </header>
       <div data-stage className="sticky top-0 isolate h-lvh overflow-hidden bg-[#0a1a17]" aria-hidden="true">
         {mode !== "still" && <Street />}
         <div className={`absolute inset-0 ${mode === "still" ? "" : "invisible z-1"}`}>
@@ -416,21 +431,6 @@ export function Site() {
       </div>
       <JourneyStage />
 
-      <header className="ui fixed inset-x-0 top-0 z-10 flex items-center justify-between px-5 pt-5 md:px-10 md:pt-8">
-        <a href="#hero" aria-label="LO-KI Coffee, back to the start" className="logo block h-[20px] w-[104px] md:h-[26px] md:w-[132px]" />
-        <nav className="flex items-center gap-1 md:gap-3" aria-label="Main">
-          <button type="button" aria-pressed={soundOn} onClick={toggleSound} className="btn">
-            <span className="sr-only">Sound </span>
-            <svg viewBox="0 0 20 14" className="h-3.5 w-5" aria-hidden="true">
-              {[4, 8, 12, 16].map((x, i) => (
-                <line key={x} x1={x} x2={x} y1={soundOn ? [4, 1, 3, 5][i] : 6.4} y2={soundOn ? [10, 13, 11, 9][i] : 7.6} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              ))}
-            </svg>
-            <span aria-hidden="true">{soundOn ? "On" : "Off"}</span>
-          </button>
-          <button type="button" className="btn" onClick={() => goTo.current("drinks")}>Menu</button>
-        </nav>
-      </header>
 
       <section id="hero" className="absolute inset-x-0 top-0 h-svh" aria-labelledby="hero-title">
         <div data-hero-copy className="ui absolute inset-0">

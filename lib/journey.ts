@@ -25,7 +25,7 @@ const run = (name: string) => Array.from({ length: KEY_FRAMES }, (_, i) => `/key
  * Everything after the interior. A pure function of the scroll position, like Phase 1:
  * show(u) puts every layer where it belongs. Pictures come and go per part.
  */
-export function createJourney(root: HTMLElement, calm: boolean) {
+export function createJourney(root: HTMLElement, calm: boolean, filming = false) {
   const $ = <E extends HTMLElement = HTMLElement>(s: string) => root.querySelector<E>(s);
   const turn = createFrames(run("turn")), end = createFrames(run("settle")), key = createKeyPlayer($<HTMLCanvasElement>("[data-key]")!, turn, end), veil = $("[data-calm-veil]")!;
   const light = createFrames(Array.from({ length: LIGHTS }, (_, i) => `/sets/light/${String(i).padStart(2, "0")}.webp`));
@@ -72,7 +72,7 @@ export function createJourney(root: HTMLElement, calm: boolean) {
     },
     /** Called every frame: asks for what is close, lets go of what is far. */
     keep(resting: boolean, ...at: number[]) {
-      if (!size) return;
+      if (!size || filming) return;
       for (const n of names) {
         const [a, b] = PARTS[n], st = state[n], near = (u: number, before: number, after: number) => u > a - before && u < b + after;
         if (!st.asked && at.some((u) => near(u, resting ? EARLY : AHEAD, AHEAD))) void fetchPart(n);
@@ -81,11 +81,15 @@ export function createJourney(root: HTMLElement, calm: boolean) {
     },
     /** A jump skips what lies between: wait where we are until the destination is loaded, then arrive from close by. */
     leap(from: number, goal: number) {
-      if (Math.abs(goal - from) < FAR) return null;
+      if (filming || Math.abs(goal - from) < FAR) return null;
       return this.ready(goal) ? goal - Math.sign(goal - from) * 0.6 : from;
     },
     /** Fetch the first part while the visitor is still on the street. */
-    prime: () => void (state.cabinet.asked || fetchPart("cabinet")),
+    prime: () => names.forEach((n) => (filming || n === "cabinet") && !state[n].asked && void fetchPart(n)),
+    /** For the promo video tool: nothing is loaded or dropped half way through a film. */
+    async all() {
+      while (!dead && !names.every((n) => state[n].ready)) await new Promise((r) => setTimeout(r, 50));
+    },
     ready: (u: number): boolean => names.every((n) => state[n].ready || u <= PARTS[n][0] || u >= PARTS[n][1]),
     /** The scroll may run ahead of the pictures; the scene waits at the edge of the missing part. */
     gate(from: number, goal: number) {

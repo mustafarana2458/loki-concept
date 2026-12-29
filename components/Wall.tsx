@@ -12,7 +12,7 @@ export function Wall() {
   const [lit, setLit] = useState(2);
   const drink = DRINKS[lit];
   return (
-    <div data-wall-scene className="absolute left-0 top-0 text-deep opacity-0 will-change-transform">
+    <div data-wall-scene className="z-3 absolute left-0 top-0 text-deep opacity-0 will-change-transform">
       <Pic part="chest" pic="sets/{v}-lower-a" data-wall="lower-a" className="absolute" />
       <Pic part="chest" pic="sets/{v}-lower-b" data-wall="lower-b" className="absolute" />
       <Pic part="cabinet" pic="sets/{v}-upper" data-wall="upper" className="absolute" />

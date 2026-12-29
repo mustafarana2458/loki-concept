@@ -6,7 +6,7 @@ const MAP = "https://maps.app.goo.gl/nBdKMGcZGXTCHUVJ7?g_st=ic";
 
 export function Visit() {
   return (
-    <section data-visit-scene aria-labelledby="visit-title" className="absolute inset-0 text-cream opacity-0">
+    <section data-visit-scene aria-labelledby="visit-title" className="z-4 absolute inset-0 text-cream opacity-0">
       <div data-facade className="absolute will-change-transform">
         <Pic part="visit" pic="sets/{v}-facade" className="absolute inset-0 h-full w-full" />
         <canvas data-light width={624} height={240} className="absolute inset-0 h-full w-full mix-blend-multiply" aria-hidden="true" />
