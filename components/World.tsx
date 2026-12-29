@@ -145,12 +145,6 @@ const renderers = new WeakMap<object, THREE.WebGLRenderer>();
 
 /** The live 3D. It never draws by itself: the page's single loop calls draw(). */
 export default function World({ dpr, onLost, ...scene }: Props) {
-  // leaving on purpose also ends the context: that is not a loss
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
-  }, []);
   return (
     <Canvas
       frameloop="never"
@@ -161,7 +155,10 @@ export default function World({ dpr, onLost, ...scene }: Props) {
         if (made) return made;
         const r = new THREE.WebGLRenderer({ ...p, antialias: true, alpha: true, powerPreference: "high-performance" } as THREE.WebGLRendererParameters);
         r.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // skips a slow, noisy driver query
-        r.domElement.addEventListener("webglcontextlost", () => here.current && onLost());
+        r.domElement.addEventListener("webglcontextlost", (e) => {
+          // unloading on purpose also ends the context, but by then the canvas has left the page
+          if ((e.target as HTMLCanvasElement).isConnected) onLost();
+        });
         renderers.set(p.canvas, r);
         return r;
       }}

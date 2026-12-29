@@ -34,6 +34,7 @@ export function createNight(el: HTMLElement): Scene {
     show(u) {
       const on = u > 5 && u < T.zoom[1], z = ease(u, T.zoom);
       el.style.visibility = on ? "visible" : "hidden";
+      el.style.opacity = on ? "1" : "0.000";
       lit.style.opacity = (1 - ease(u, T.lightsDown)).toFixed(3);
       if (!on) return;
       const change = ease(u, [T.movies[0] - 0.12, T.movies[0] + 0.14]), lamp = ease(u, T.beamOn), leave = ease(u, [T.zoom[0] - 0.05, T.zoom[0] + 0.3]);

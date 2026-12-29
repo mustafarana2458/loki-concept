@@ -31,8 +31,8 @@ declare global {
 }
 
 type Setup = { mode: "live" | "still"; calm: boolean; room: boolean; dpr: number };
-/** The live 3D is unloaded far below the interior and comes back before it is needed. */
-const WORLD_OFF = 6.2, WORLD_ON = 5.4;
+/** The live 3D is unloaded far below the interior and comes back before it is needed. Both take a moment, so they wait until the page rests; pictures cover the gap. */
+const WORLD_OFF = 9.6, WORLD_ON = 8.4, WORLD_MUST = 4;
 
 function hasWebGL() {
   try {
@@ -92,7 +92,7 @@ export function Site() {
 
     let view: View = { w: 0, h: 0, vis: 0 }, story: Story = null!, outline: ReturnType<typeof projectOutline> | null = null, paths: SVGPathElement[] = [];
     let settled = 0, target = 0, u = -1, p = -1, worldOn = true, api: WorldApi | null = null, drawn = -1, passageReady = !passage, dead = false, dirty = true;
-    let firstDone = false;
+    let firstDone = false, quiet = 0;
     /** intro: loading -> metal -> done */
     let stageOf: "loading" | "metal" | "done" = "loading", pen = 0, loaded = 0, metalAt = 0, openAt = 0, warmed = false, warming = false, compiled = false;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 }, tilt = new THREE.Vector3(), hole = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -220,7 +220,7 @@ export function Site() {
       const covered = u > 2.97, away3d = !isStill && !compiled && stageOf === "done";
       // pictures stand in for the live 3D without WebGL, and for the moment it needs to come back
       if (isStill || away3d) stills[1].style.opacity = String(ramp(p, 0.4, 0.6));
-      if (!isStill) stills[0].parentElement!.style.visibility = away3d && !covered ? "visible" : "hidden";
+      stills[0].parentElement!.style.visibility = (isStill || away3d) && !covered ? "visible" : "hidden";
       if (!isStill) {
         const alive = stageOf === "done" ? ramp((now - openAt) / 1000, 0, 2.5) : 0, swing = view.w < 768 ? 1.5 : 1;
         tilt.set((Math.sin(seconds * 0.53) * 0.018 * swing + mouse.y * 0.08) * alive, (Math.sin(seconds * 0.37) * 0.034 * swing + mouse.x * 0.15) * alive, Math.sin(seconds * 0.61) * 0.022 * alive);
@@ -289,7 +289,7 @@ export function Site() {
           compiled = warmed = false;
           drawn = -1;
         }
-        if (stageOf === "done" && !filming && !stepped && worldOn !== (worldOn ? u < WORLD_OFF : u < WORLD_ON)) {
+        if (stageOf === "done" && !filming && !stepped && (worldOn ? u > WORLD_OFF && quiet > 700 : (u < WORLD_ON && quiet > 350) || u < WORLD_MUST)) {
           worldOn = !worldOn;
           if (!worldOn) {
             world.current = null;
@@ -299,7 +299,7 @@ export function Site() {
         }
         if (stageOf === "done" && api && !warmed && !warming && (!room || roomReady.current)) void warm();
       }
-      if (stageOf !== "loading" || target > 0.5) journey.keep(target, u);
+      if (stageOf !== "loading" || target > 0.5) journey.keep(quiet > 400, target, u);
       // hold just before anything that has not arrived yet; once the visitor is past it, pictures fill in instead
       const limit = isStill || firstDone ? Infinity : (room ? (warmed ? Infinity : 0.22) : passageReady ? Infinity : CLICK - 0.004) * SCREENS;
       if (limit === Infinity && stageOf === "done") firstDone = true;
@@ -311,6 +311,7 @@ export function Site() {
         u += (goal - u) * (1 - Math.exp(-Math.min(dt, 50) / 55));
         if (Math.abs(goal - u) < 0.00018) u = goal;
       }
+      quiet = wasU === u ? quiet + dt : 0;
       p = Math.min(1, u / SCREENS);
       mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt / 260));
       mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt / 260));

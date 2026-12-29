@@ -9,8 +9,14 @@ import { ramp } from "./story";
 import { CALM, PARTS, T, type Part } from "./timeline";
 
 const AHEAD = 1.6, BEHIND = 2.4;
+/** While the page rests there is time to look further ahead. */
+const EARLY = 3.6;
 /** Further than this is a jump (End key, scrollbar, Menu from far away), not a scroll. */
 const FAR = 3.5;
+/** Which scene a part belongs to, and the moments worth drawing in advance. */
+const HOME: Record<Part, number> = { cabinet: 0, chest: 0, night: 1, cart: 2, visit: 3 };
+const REHEARSE: Record<Part, number[]> = { cabinet: [2.6, 2.85, 3.7, 4.3], chest: [5.4, 6.8, 7.9, 9.1], night: [8.9, 10, 11.6], cart: [12.6, 14], visit: [14.8, 15.6, 17] };
+const WARM = 16;
 const names = Object.keys(PARTS) as Part[];
 const CLICKS = [T.keyCabinet, T.keyDrawer, T.keySwitch, T.keyCart, T.keyVisit].map(([a, b]) => b - (b - a) * 0.06);
 const run = (name: string) => Array.from({ length: KEY_FRAMES }, (_, i) => `/key/${name}-${String(i).padStart(2, "0")}.webp`);
@@ -27,6 +33,9 @@ export function createJourney(root: HTMLElement, calm: boolean) {
   const extra: Partial<Record<Part, Frames[]>> = { cabinet: [turn], visit: [end, light] };
   const state: Record<string, { ready: boolean; asked: boolean }> = {};
   names.forEach((n) => (state[n] = { ready: false, asked: false }));
+  // big pictures cost a moment the first time they are drawn: do that unseen, ahead of time
+  const homes = [$("[data-wall-scene]")!, $("[data-night-scene]")!, $("[data-cart-scene]")!, $("[data-visit-scene]")!];
+  const fresh = new Map<Part, number>();
   let size: Size | null = null, dead = false;
 
   const pictures = (n: Part) => [...root.querySelectorAll<HTMLImageElement>(`img[data-part=${n}]`)];
@@ -34,13 +43,20 @@ export function createJourney(root: HTMLElement, calm: boolean) {
   const fetchPart = async (n: Part) => {
     const st = state[n], kind = size!.kind;
     st.asked = true;
-    const work: Promise<unknown>[] = pictures(n).map((im) => {
+    const get = (im: HTMLImageElement) => {
       im.src = src(im);
       return im.decode().catch(() => {}); // a missing picture must never lock the page
-    });
-    extra[n]?.forEach((f) => work.push(f.load()));
-    await Promise.all(work);
-    if (!dead && st.asked && size!.kind === kind) st.ready = true;
+    };
+    const all = pictures(n), big = all.filter((im) => im.dataset.pic!.startsWith("sets/{v}")), small = all.filter((im) => !big.includes(im));
+    // the big ones one after another, so no single frame has to take them all
+    const row = async () => {
+      for (const im of big) if (st.asked && state[n] === st) await get(im);
+    };
+    await Promise.all([row(), ...small.map(get), ...(extra[n]?.map((f) => f.load()) ?? [])]);
+    if (!dead && st.asked && size!.kind === kind) {
+      st.ready = true;
+      fresh.set(n, WARM);
+    }
   };
   const drop = (n: Part) => {
     state[n] = { ready: false, asked: false };
@@ -55,12 +71,12 @@ export function createJourney(root: HTMLElement, calm: boolean) {
       scenes.forEach((s) => s.layout(next));
     },
     /** Called every frame: asks for what is close, lets go of what is far. */
-    keep(...at: number[]) {
+    keep(resting: boolean, ...at: number[]) {
       if (!size) return;
       for (const n of names) {
         const [a, b] = PARTS[n], st = state[n], near = (u: number, before: number, after: number) => u > a - before && u < b + after;
-        if (!st.asked && at.some((u) => near(u, AHEAD, AHEAD))) void fetchPart(n);
-        else if (st.asked && !at.some((u) => near(u, BEHIND + AHEAD, BEHIND))) drop(n);
+        if (!st.asked && at.some((u) => near(u, resting ? EARLY : AHEAD, AHEAD))) void fetchPart(n);
+        else if (st.asked && !at.some((u) => near(u, EARLY + 0.6, BEHIND))) drop(n);
       }
     },
     /** A jump skips what lies between: wait where we are until the destination is loaded, then arrive from close by. */
@@ -93,7 +109,22 @@ export function createJourney(root: HTMLElement, calm: boolean) {
         veil.style.opacity = (1 - ramp(near, 0.02, 0.14)).toFixed(3);
       }
       key.begin();
-      scenes.forEach((s) => s.show(v));
+      scenes.forEach((s, i) => {
+        const [part, left] = [...fresh].find(([n]) => HOME[n] === i) ?? [];
+        s.show(v);
+        if (!part) return;
+        const e = homes[i], unseen = e.style.visibility === "hidden" || e.style.opacity === "0.000";
+        if (unseen && left) {
+          // rehearsal: a few moments of the coming scene, too faint to see
+          const poses = REHEARSE[part];
+          s.show(poses[Math.floor((1 - left / WARM) * poses.length)]);
+          e.style.visibility = "visible";
+          e.style.opacity = "0.004";
+        }
+        if (left) fresh.set(part, left - 1);
+        else fresh.delete(part);
+      });
+      if (fresh.size && v < 2.2) key.begin();
       key.end();
     },
     /** One metal click each time a key finishes its turn. */
