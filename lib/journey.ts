@@ -1,6 +1,7 @@
 import { createFrames, type Frames } from "./frames";
 import { KEY_FRAMES } from "./keyBox";
 import { createKeyPlayer, type Scene, type Size } from "./scenes/kit";
+import { createNight } from "./scenes/night";
 import { createWall } from "./scenes/wall";
 import { ramp } from "./story";
 import { CALM, PARTS, T, type Part } from "./timeline";
@@ -19,7 +20,7 @@ const run = (name: string) => Array.from({ length: KEY_FRAMES }, (_, i) => `/key
 export function createJourney(root: HTMLElement, calm: boolean) {
   const $ = <E extends HTMLElement = HTMLElement>(s: string) => root.querySelector<E>(s);
   const turn = createFrames(run("turn")), end = createFrames(run("settle")), key = createKeyPlayer($<HTMLCanvasElement>("[data-key]")!, turn, end), veil = $("[data-calm-veil]")!;
-  const scenes: Scene[] = [createWall($("[data-wall-scene]")!, key)];
+  const scenes: Scene[] = [createWall($("[data-wall-scene]")!, key), createNight($("[data-night-scene]")!)];
   const extra: Partial<Record<Part, Frames[]>> = { cabinet: [turn], visit: [end] };
   const state: Record<string, { ready: boolean; asked: boolean }> = {};
   names.forEach((n) => (state[n] = { ready: false, asked: false }));
