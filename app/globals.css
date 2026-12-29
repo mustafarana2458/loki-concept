@@ -123,3 +123,221 @@ header.ui .btn {
   mix-blend-mode: screen;
   background: radial-gradient(closest-side, #ffe0b0 0, #ffc98a 14%, #fba95f 32%, #e07f3a 52%, rgb(184 92 38 / 0.6) 74%, transparent 100%);
 }
+
+/* ---- after the interior: flat pictures moved by lib/journey.ts ---- */
+.pic {
+  display: block;
+  max-width: none;
+}
+.pic:not([src]) {
+  visibility: hidden;
+}
+.title {
+  font-size: clamp(27px, 3.4vw, 54px);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+.line {
+  font-size: clamp(13px, 1.15vw, 18px);
+  font-weight: 300;
+  line-height: 1.5;
+}
+.swap {
+  animation: swap 0.45s ease both;
+}
+@keyframes swap {
+  from { opacity: 0; transform: translateY(6px); }
+}
+/* the lamp above the shelf takes the colour of the chosen drink */
+.tint {
+  mix-blend-mode: multiply;
+  transition: background-color 0.7s ease;
+  mask: linear-gradient(#000 62%, transparent 97%);
+}
+.drink {
+  cursor: pointer;
+  transform-origin: 50% 97%;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drink .pic {
+  position: relative;
+  filter: brightness(0.5) saturate(0.85);
+  transition: filter 0.5s ease;
+}
+.drink[aria-pressed="true"] {
+  z-index: 1;
+  transform: translateY(2.5%) scale(1.09);
+}
+.drink[aria-pressed="true"] .pic {
+  filter: brightness(1.04);
+}
+.drink:focus-visible {
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+[data-drinks] {
+  isolation: isolate;
+}
+.drink .halo {
+  position: absolute;
+  inset: -22% -34% -4%;
+  opacity: 0;
+  background: radial-gradient(closest-side, var(--light), transparent);
+  transition: opacity 0.6s ease;
+}
+.drink[aria-pressed="true"] .halo {
+  opacity: 0.5;
+}
+.drink .stand {
+  position: absolute;
+  left: -7%;
+  right: -7%;
+  bottom: -3.5%;
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(22 8 2 / 0.85) 40%, rgb(22 8 2 / 0.45) 70%, transparent);
+}
+.door {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.door.l { left: 0; transform-origin: 0 50%; }
+.door.r { left: 50%; transform-origin: 100% 50%; }
+.door .face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.door .face .pic {
+  position: absolute;
+  top: 0;
+  width: 200%;
+  height: 100%;
+}
+.door.l .face .pic { left: 0; }
+.door.r .face .pic { right: 0; }
+.door .back { transform: rotateY(180deg); }
+.door .face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #150803;
+  opacity: var(--shade, 0);
+}
+.door .plate { backface-visibility: hidden; }
+.plate {
+  filter: drop-shadow(0 3px 4px rgb(20 8 2 / 0.55));
+}
+.under {
+  background: linear-gradient(rgb(16 6 2 / 0.75), transparent);
+}
+.lip {
+  background: linear-gradient(rgb(16 6 2 / 0.7), transparent);
+}
+.sweet i {
+  position: absolute;
+  inset: 34% 1% -7%;
+  background: radial-gradient(closest-side, rgb(52 26 10 / 0.75) 35%, rgb(52 26 10 / 0.3) 72%, transparent);
+}
+.sweet .pic { position: relative; }
+@media (prefers-reduced-motion: reduce) {
+  .swap { animation: none; }
+  .drink, .drink .pic, .drink .halo, .tint { transition-duration: 0.01s; }
+}
+
+/* ---- lights down ---- */
+.screen {
+  color: var(--color-deep);
+  background: radial-gradient(70% 60% at 50% 36%, #fdf0da, #f0d9b4 70%, #dcbd8f);
+}
+.film {
+  background: radial-gradient(70% 60% at 50% 36%, #0d5a50, #063f3a 65%, #042f2c);
+}
+[data-art="movies"] {
+  color: var(--color-cream);
+}
+.ink {
+  stroke-dasharray: 1.02 1.1;
+  stroke-dashoffset: calc(1.03px * (1 - clamp(0, (var(--t, 0) - var(--i) * 0.7) / 0.3, 1)));
+}
+/* light in the air between the projector above us and the wall */
+.beam {
+  clip-path: polygon(46.5% 0, 53.5% 0, 66.4% 33%, 33.6% 33%);
+  background: linear-gradient(rgb(255 226 176 / 0.4), rgb(255 226 176 / 0.12) 16%, transparent 31%);
+  filter: blur(6px);
+}
+.night-text::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -30px 0 -40px;
+  background: radial-gradient(closest-side, rgb(8 5 2 / 0.8), transparent);
+}
+.night-text {
+  isolation: isolate;
+  text-align: center;
+  padding: 0 20px;
+  pointer-events: none;
+}
+.cart-text {
+  text-align: center;
+  padding: 0 20px;
+}
+@media (min-aspect-ratio: 11/10) {
+  .night-text { padding: 0; }
+  [data-night-text="workshops"] { text-align: right; }
+  [data-night-text="movies"] { text-align: left; }
+  .cart-text { text-align: left; padding: 0; }
+}
+.cta {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 0 24px;
+  background: var(--color-cream);
+  color: var(--color-deep);
+  font-size: 13px;
+  font-weight: 400;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.cta:hover {
+  background: var(--color-deep);
+  color: var(--color-cream);
+}
+.visit-text {
+  text-shadow: 0 0 12px rgb(3 24 16 / 0.55);
+}
+.visit-text .cta { text-shadow: none; }
+/* 9am to 2am */
+.day {
+  position: relative;
+  height: 1px;
+  width: min(420px, 74vw);
+  margin: 52px auto 30px;
+  background: rgb(250 233 217 / 0.55);
+}
+.day i {
+  position: absolute;
+  top: -4px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: #ffc98a;
+}
+.day b {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 300;
+}

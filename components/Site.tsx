@@ -9,6 +9,9 @@ import { projectOutline } from "@/lib/outline";
 import { createPassage } from "@/lib/passage";
 import { createSound, type Sound } from "@/lib/sound";
 import { CLICK, SCREENS, SWITCH, clamp, createStory, ramp, type Story, type View } from "@/lib/story";
+import { createJourney } from "@/lib/journey";
+import { REST, TOTAL, type Place } from "@/lib/timeline";
+import { JourneyStage } from "./Journey";
 import type { WorldApi } from "./World";
 import { Street } from "./Street";
 
@@ -23,11 +26,13 @@ declare global {
     siteVideo?: { ready(): Promise<void> };
     /** Set by scripts/passage.mjs: live 3D at phone size, stepped by hand. */
     __lokiRender?: boolean;
-    __loki?: { set(p: number): HTMLCanvasElement; bake(): Promise<{ studio: string; room: string }> };
+    __loki?: { set(p: number): HTMLCanvasElement; bake(): Promise<{ studio: string; room: string }>; key(px: number): Promise<Record<string, string>> };
   }
 }
 
-type Setup = { mode: "live" | "still"; room: boolean; dpr: number };
+type Setup = { mode: "live" | "still"; calm: boolean; room: boolean; dpr: number };
+/** The live 3D is unloaded far below the interior and comes back before it is needed. */
+const WORLD_OFF = 6.2, WORLD_ON = 5.4;
 
 function hasWebGL() {
   try {
@@ -40,16 +45,17 @@ function hasWebGL() {
 export function Site() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [soundOn, setSoundOn] = useState(false);
-  const root = useRef<HTMLDivElement>(null), sound = useRef<Sound | null>(null), goInside = useRef<() => void>(() => {});
-  const world = useRef<WorldApi | null>(null), roomReady = useRef(false);
+  const root = useRef<HTMLDivElement>(null), sound = useRef<Sound | null>(null), goTo = useRef<(place: Place, quick?: boolean) => void>(() => {});
+  const world = useRef<WorldApi | null>(null), roomReady = useRef(false), losses = useRef(0);
+  const [up, setUp] = useState(true), [life, setLife] = useState(0);
 
   // decide once per visit, and again if the phone is turned
   useEffect(() => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)");
     const decide = () => {
       const w = document.documentElement.clientWidth, phone = w / innerHeight < 0.62 && !window.__lokiRender;
-      const mode = calm.matches || !hasWebGL() ? "still" : "live", dpr = Math.min(devicePixelRatio, w < 768 && !window.__lokiRender ? 1.5 : 2);
-      setSetup((s) => (s && s.mode === mode && s.room === !phone && (s.dpr === dpr || s.dpr < dpr) ? s : { mode, room: !phone, dpr }));
+      const mode = calm.matches || losses.current > 1 || !hasWebGL() ? "still" : "live", dpr = Math.min(devicePixelRatio, w < 768 && !window.__lokiRender ? 1.5 : 2);
+      setSetup((s) => (s && s.mode === mode && s.calm === calm.matches && s.room === !phone && (s.dpr === dpr || s.dpr < dpr) ? s : { mode, calm: calm.matches, room: !phone, dpr }));
     };
     decide();
     calm.addEventListener("change", decide);
@@ -62,9 +68,15 @@ export function Site() {
 
   const onKey = useCallback((api: WorldApi) => void (world.current = api), []);
   const onRoom = useCallback(() => void (roomReady.current = true), []);
-  const onLost = useCallback(() => setSetup((s) => s && { ...s, mode: "still" }), []);
+  // a lost graphics context: pictures take over at once and a fresh canvas is tried; after two losses the pictures stay
+  const onLost = useCallback(() => {
+    world.current = null;
+    roomReady.current = false;
+    if (++losses.current > 1) setSetup((s) => s && { ...s, mode: "still" });
+    else setLife((n) => n + 1);
+  }, []);
 
-  const mode = setup?.mode, room = setup?.room ?? true;
+  const mode = setup?.mode, room = setup?.room ?? true, calm = !!setup?.calm;
   useEffect(() => {
     if (!mode) return;
     gsap.registerPlugin(ScrollTrigger);
@@ -74,11 +86,13 @@ export function Site() {
     const street = $("[data-street]"), layers = [...el.querySelectorAll<HTMLElement>("[data-layer]")], live = $("[data-live]"), film = $<HTMLCanvasElement>("[data-film]");
     const heroCopy = $("[data-hero-copy]"), endCopy = $("[data-end-copy]"), stills = [...el.querySelectorAll<HTMLElement>("[data-still]")];
     const filming = !!window.__siteVideoCapture, stepped = !!window.__lokiRender, isStill = mode === "still";
+    const journey = createJourney(el, calm);
     const passage = !isStill && !room ? createPassage(film as unknown as HTMLCanvasElement) : null;
     const lenis = isStill || filming || stepped ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9, autoRaf: false });
 
     let view: View = { w: 0, h: 0, vis: 0 }, story: Story = null!, outline: ReturnType<typeof projectOutline> | null = null, paths: SVGPathElement[] = [];
-    let settled = 0, target = 0, p = -1, drawn = -1, passageReady = !passage, dead = false, dirty = true;
+    let settled = 0, target = 0, u = -1, p = -1, worldOn = true, api: WorldApi | null = null, drawn = -1, passageReady = !passage, dead = false, dirty = true;
+    let firstDone = false;
     /** intro: loading -> metal -> done */
     let stageOf: "loading" | "metal" | "done" = "loading", pen = 0, loaded = 0, metalAt = 0, openAt = 0, warmed = false, warming = false, compiled = false;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 }, tilt = new THREE.Vector3(), hole = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -91,6 +105,7 @@ export function Site() {
       dirty = true;
       const { w: W, h: H } = story.street;
       if (!isStill) Object.assign(street.style, { width: `${W}px`, height: `${H}px`, left: `${(view.w - W) / 2}px`, top: `${(view.vis - H) / 2}px` });
+      journey.resize({ w: view.w, h: view.h, vis: view.vis, kind: view.w / view.h < 1.1 ? "mobile" : "desktop" });
       passage?.resize(Math.round(view.w * Math.min(devicePixelRatio, 2.5)), Math.round(view.h * Math.min(devicePixelRatio, 2.5)));
       if (stageOf === "loading" && !isStill) {
         outline = projectOutline(story, view);
@@ -119,10 +134,10 @@ export function Site() {
       trigger: el,
       start: 0,
       end: () => el.offsetHeight - view.h,
-      onUpdate: (s) => void (target = s.progress),
-      onRefresh: (s) => void (target = s.progress),
+      onUpdate: (s) => void (target = s.progress * TOTAL),
+      onRefresh: (s) => void (target = s.progress * TOTAL),
     });
-    target = trigger.progress;
+    target = trigger.progress * TOTAL;
     lenis?.on("scroll", ScrollTrigger.update);
     const hold = (e: Event) => e.preventDefault();
     lenis?.stop();
@@ -142,10 +157,11 @@ export function Site() {
     const warm = async () => {
       warming = true;
       const withRoom = roomReady.current, stops = room ? [1, 0.86, 0.78, 0.6, 0.33, 0] : [0.5, 0.33, 0];
-      await world.current!.warm(function* () {
+      const mine = world.current!;
+      await mine.warm(function* () {
         for (const s of stops) yield { f: story.at(s), p: s };
       });
-      if (dead) return;
+      if (dead || world.current !== mine) return void (warming = false);
       warmed = withRoom || !room;
       warming = false;
       compiled = true;
@@ -164,12 +180,13 @@ export function Site() {
       el.dataset.ready = "";
       window.__siteReady = true;
       finish();
+      journey.prime();
       if (passage) void passage.load().then(() => void (passageReady = true));
     };
 
     function intro(now: number, dt: number) {
       if (isStill) {
-        if (imagesIn === images.length) {
+        if (imagesIn === images.length && journey.ready(target)) {
           veil.style.opacity = "0";
           open(now);
         }
@@ -182,7 +199,7 @@ export function Site() {
         pen = Math.min(loaded, pen + dt / 1500);
         drawPen(1 - (1 - pen) ** 1.6);
         if (pen >= 1 || filming || stepped) {
-          if (!(warmed || slow()) || !world.current) return;
+          if (!(warmed || slow()) || !world.current || !(journey.ready(target) || slow())) return;
           drawPen(1);
           stageOf = "metal";
           metalAt = now;
@@ -200,10 +217,11 @@ export function Site() {
 
     function show(now: number) {
       const seconds = now / 1000;
-      if (isStill) {
-        const k = ramp(p, 0.4, 0.6);
-        stills[1].style.opacity = String(k);
-      } else {
+      const covered = u > 2.97, away3d = !isStill && !compiled && stageOf === "done";
+      // pictures stand in for the live 3D without WebGL, and for the moment it needs to come back
+      if (isStill || away3d) stills[1].style.opacity = String(ramp(p, 0.4, 0.6));
+      if (!isStill) stills[0].parentElement!.style.visibility = away3d && !covered ? "visible" : "hidden";
+      if (!isStill) {
         const alive = stageOf === "done" ? ramp((now - openAt) / 1000, 0, 2.5) : 0, swing = view.w < 768 ? 1.5 : 1;
         tilt.set((Math.sin(seconds * 0.53) * 0.018 * swing + mouse.y * 0.08) * alive, (Math.sin(seconds * 0.37) * 0.034 * swing + mouse.x * 0.15) * alive, Math.sin(seconds * 0.61) * 0.022 * alive);
         const f = story.at(p, tilt), s = f.street, filmOn = !!passage && p >= SWITCH;
@@ -214,8 +232,8 @@ export function Site() {
           drawn = p;
           dirty = false;
         }
-        film.style.visibility = filmOn && passage.draw(p, ramp(settled, 0, 1)) ? "visible" : "hidden";
-        live.style.visibility = filmOn ? "hidden" : "visible";
+        film.style.visibility = !covered && filmOn && passage.draw(p, ramp(settled, 0, 1)) ? "visible" : "hidden";
+        live.style.visibility = filmOn || covered || !compiled ? "hidden" : "visible";
         street.style.visibility = veil.style.visibility = s.seen ? "visible" : "hidden";
         if (s.seen) {
           const zoom = Math.max(0.965, s.scale);
@@ -233,12 +251,13 @@ export function Site() {
           flash.style.transform = `translate3d(${((hole.x / -hole.z) * px).toFixed(1)}px,${((-hole.y / -hole.z) * px).toFixed(1)}px,0) scale(${((0.35 + 1.25 * f.flash) * Math.max(view.w, view.h) * 0.006).toFixed(3)})`;
         }
       }
-      const away = ramp(p, 0.01, 0.085), end = isStill ? ramp(p, 0.55, 0.7) : ramp(p, 0.93, 0.985);
+      const away = ramp(p, 0.01, 0.085), end = (isStill ? ramp(p, 0.55, 0.7) : ramp(p, 0.93, 0.985)) * (1 - ramp(u, 2.24, 2.45));
       heroCopy.style.opacity = String(1 - away);
       heroCopy.style.visibility = away === 1 ? "hidden" : "visible";
       endCopy.style.opacity = String(end);
       endCopy.style.visibility = end ? "visible" : "hidden";
-      el.toggleAttribute("data-inside", p > (isStill ? 0.5 : 0.885));
+      el.toggleAttribute("data-inside", p > (isStill ? 0.5 : 0.885) && journey.bright(u));
+      journey.show(u);
     }
 
     // last resort only: if frames stay slow, soften one step, and only while the page rests
@@ -263,22 +282,43 @@ export function Site() {
       if (document.hidden && !filming) return;
       lenis?.raf(now);
       if (stageOf !== "done") intro(now, Math.min(dt, 50));
-      // hold just before anything that has not arrived yet
-      if (room && !isStill && !warmed && !warming && roomReady.current && stageOf === "done") void warm();
-      const goal = isStill ? target : Math.min(target, room ? (warmed ? 1 : 0.22) : passageReady ? 1 : CLICK - 0.004);
-      const was = p;
-      if (p < 0 || filming || isStill) p = goal;
-      else {
-        p += (goal - p) * (1 - Math.exp(-Math.min(dt, 50) / 55));
-        if (Math.abs(goal - p) < 0.00008) p = goal;
+      if (!isStill) {
+        if (world.current !== api) {
+          // unloaded, lost or new: everything has to be prepared again
+          api = world.current;
+          compiled = warmed = false;
+          drawn = -1;
+        }
+        if (stageOf === "done" && !filming && !stepped && worldOn !== (worldOn ? u < WORLD_OFF : u < WORLD_ON)) {
+          worldOn = !worldOn;
+          if (!worldOn) {
+            world.current = null;
+            roomReady.current = false;
+          }
+          setUp(worldOn);
+        }
+        if (stageOf === "done" && api && !warmed && !warming && (!room || roomReady.current)) void warm();
       }
+      if (stageOf !== "loading" || target > 0.5) journey.keep(target, u);
+      // hold just before anything that has not arrived yet; once the visitor is past it, pictures fill in instead
+      const limit = isStill || firstDone ? Infinity : (room ? (warmed ? Infinity : 0.22) : passageReady ? Infinity : CLICK - 0.004) * SCREENS;
+      if (limit === Infinity && stageOf === "done") firstDone = true;
+      const was = p, wasU = u, aim = Math.min(target, limit), leap = u < 0 ? null : journey.leap(u, aim);
+      if (leap !== null) u = leap;
+      const goal = leap !== null && leap === wasU ? u : journey.gate(u < 0 ? target : u, aim);
+      if (u < 0 || filming || isStill) u = goal;
+      else {
+        u += (goal - u) * (1 - Math.exp(-Math.min(dt, 50) / 55));
+        if (Math.abs(goal - u) < 0.00018) u = goal;
+      }
+      p = Math.min(1, u / SCREENS);
       mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt / 260));
       mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt / 260));
-      if (was >= 0 && stageOf === "done" && !isStill && was < CLICK !== p < CLICK) sound.current?.click();
-      sound.current?.at(p, isStill ? 0.5 : CLICK);
-      settled = clamp(settled + (was === p ? dt : -dt) / 260);
+      if (was >= 0 && stageOf === "done" && ((!isStill && was < CLICK !== p < CLICK) || (!calm && leap === null && journey.clicked(wasU, u)))) sound.current?.click();
+      sound.current?.at(p, isStill ? 0.5 : CLICK, journey.outside(u));
+      settled = clamp(settled + (wasU === u ? dt : -dt) / 260);
       show(now);
-      watch(dt, was !== p);
+      watch(dt, wasU !== u);
     };
     if (stepped) {
       const wait = setInterval(() => {
@@ -287,6 +327,7 @@ export function Site() {
         void warm().then(() => {
           window.__loki = {
             bake: () => world.current!.bake(),
+            key: async (px) => (await import("@/lib/bakeKey")).bakeKey(px),
             set(v) {
               world.current!.draw(story.at(v), v, 0);
               return world.current!.canvas;
@@ -313,18 +354,26 @@ export function Site() {
     addEventListener("pointermove", point);
     addEventListener("resize", resized);
     document.addEventListener("visibilitychange", hidden);
-    goInside.current = () => {
+    goTo.current = (place, quick) => {
       lenis?.resize();
-      const top = el.offsetHeight - view.h;
-      if (lenis) lenis.scrollTo(top, { duration: 4.2, easing: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2) });
-      else scrollTo({ top });
+      const top = (REST[place] / TOTAL) * (el.offsetHeight - view.h), far = Math.abs(REST[place] - u);
+      if (lenis) lenis.scrollTo(top, { duration: quick ? 0.6 : Math.min(2.2, 1.1 + far * 0.2), easing: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2) });
+      else scrollTo({ top, behavior: "instant" });
     };
+    // Tab reaches things that are not on screen yet: go there
+    const focused = (e: FocusEvent) => {
+      const t = e.target as HTMLElement, place = t.closest<HTMLElement>("[data-go]")?.dataset.go as Place | undefined;
+      if (place && t.matches(":focus-visible") && Math.abs(REST[place] - u) > 0.45) goTo.current(place, true);
+    };
+    el.addEventListener("focusin", focused);
     return () => {
       dead = true;
       gsap.ticker.remove(loop);
       trigger.kill();
       lenis?.destroy();
       passage?.close();
+      journey.close();
+      el.removeEventListener("focusin", focused);
       removeEventListener("touchmove", hold);
       removeEventListener("pointermove", point);
       removeEventListener("resize", resized);
@@ -332,7 +381,7 @@ export function Site() {
       roomReady.current = false;
       world.current = null;
     };
-  }, [mode, room]);
+  }, [mode, room, calm]);
 
   useEffect(() => () => sound.current?.close(), []);
   const toggleSound = () => {
@@ -342,26 +391,29 @@ export function Site() {
     void sound.current.toggle(next);
   };
 
-  const h = `calc(100lvh + ${SCREENS * 100}svh)`;
+  const h = `calc(100lvh + ${TOTAL * 100}svh)`;
   return (
     <main ref={root} id="story" data-mode={mode} className="site relative" style={{ height: h }}>
       <div data-svh className="pointer-events-none invisible absolute h-svh w-px" aria-hidden="true" />
       <div data-stage className="sticky top-0 isolate h-lvh overflow-hidden bg-[#0a1a17]" aria-hidden="true">
         {mode !== "still" && <Street />}
-        {mode === "still" && ["hero", "interior"].map((n) => (
-          <picture key={n} data-still className="absolute inset-0" style={{ opacity: n === "hero" ? 1 : 0 }}>
-            <source media="(max-aspect-ratio: 4/5)" srcSet={`/still/${n}-mobile.webp`} />
-            <img src={`/still/${n}-desktop.webp`} alt="" className="h-full w-full object-cover" />
-          </picture>
-        ))}
+        <div className={`absolute inset-0 ${mode === "still" ? "" : "invisible z-1"}`}>
+          {["hero", "interior"].map((n) => (
+            <picture key={n} data-still className="absolute inset-0" style={{ opacity: n === "hero" ? 1 : 0 }}>
+              <source media="(max-aspect-ratio: 4/5)" srcSet={`/still/${n}-mobile.webp`} />
+              <img src={`/still/${n}-desktop.webp`} alt="" loading={mode === "still" ? "eager" : "lazy"} className="h-full w-full object-cover" />
+            </picture>
+          ))}
+        </div>
         <div data-veil className="absolute inset-0 bg-deep" />
         <div data-live className="absolute inset-0 opacity-0">
-          {setup?.mode === "live" && <World key={String(room)} room={room} dpr={setup.dpr} onKey={onKey} onRoom={onRoom} onLost={onLost} />}
+          {setup?.mode === "live" && up && <World key={`${room}${life}`} room={room} dpr={setup.dpr} onKey={onKey} onRoom={onRoom} onLost={onLost} />}
         </div>
         <canvas data-film className="invisible absolute inset-0 h-full w-full" />
         <div data-flash className="flash invisible absolute" />
         <svg data-line className="absolute inset-0 h-full w-full" fill="none" stroke="var(--color-cream)" strokeWidth="1.6" strokeLinejoin="round" />
       </div>
+      <JourneyStage />
 
       <header className="ui fixed inset-x-0 top-0 z-10 flex items-center justify-between px-5 pt-5 md:px-10 md:pt-8">
         <a href="#hero" aria-label="LO-KI Coffee, back to the start" className="logo block h-[20px] w-[104px] md:h-[26px] md:w-[132px]" />
@@ -375,7 +427,7 @@ export function Site() {
             </svg>
             <span aria-hidden="true">{soundOn ? "On" : "Off"}</span>
           </button>
-          <button type="button" className="btn" onClick={() => goInside.current()}>Menu</button>
+          <button type="button" className="btn" onClick={() => goTo.current("drinks")}>Menu</button>
         </nav>
       </header>
 
@@ -394,13 +446,16 @@ export function Site() {
         </div>
       </section>
       <div id="passage" className="absolute inset-x-0 h-svh" style={{ top: "110svh" }} aria-hidden="true" />
-      <section id="interior" className="absolute inset-x-0 bottom-0 h-lvh" aria-label="Inside the cafe">
+      <section id="interior" className="pointer-events-none absolute inset-x-0" style={{ top: `${SCREENS * 100}svh`, height: "160svh" }} aria-label="Inside the cafe">
         <div className="sticky top-0 h-svh">
           <p data-end-copy className="invisible absolute inset-x-5 top-[17%] text-center text-[25px] font-light tracking-[-0.03em] text-deep md:top-[15.5%] md:text-[clamp(30px,2.9vw,48px)]">
             Keeping it <span className="accent">lo-ki.</span>
           </p>
         </div>
       </section>
+      {(Object.keys(REST) as Place[]).map((id) => (
+        <div key={id} id={id} className="pointer-events-none absolute h-svh w-px" style={{ top: `${REST[id] * 100}svh` }} />
+      ))}
     </main>
   );
 }

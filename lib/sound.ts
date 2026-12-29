@@ -91,12 +91,12 @@ export function createSound() {
       if (ctx) master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, on ? 0.35 : 0.08);
     },
     /** Follow the scroll. */
-    at(p: number, click: number) {
+    at(p: number, click: number, outside = 0) {
       if (!ctx || !on) return;
       const t = ctx.currentTime, before = p < click;
-      city.gain.setTargetAtTime(before ? 0.5 + 0.5 * ramp(p, 0.02, 0.4) : 0, t, before ? 0.2 : 0.035);
+      city.gain.setTargetAtTime(before ? 0.5 + 0.5 * ramp(p, 0.02, 0.4) : 0.55 * outside, t, before || outside ? 0.2 : 0.035);
       swell.frequency.setTargetAtTime(420 + 700 * ramp(p, 0.02, 0.4), t, 0.2);
-      room.gain.setTargetAtTime(clamp((p - click - 0.04) / 0.2), t, 0.35);
+      room.gain.setTargetAtTime(clamp((p - click - 0.04) / 0.2) * (1 - outside), t, 0.35);
     },
     /** Two small metal knocks: the bolt lifts, then lands. */
     click() {
